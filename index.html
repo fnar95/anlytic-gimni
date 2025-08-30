@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>أداة تحليل نتائج الطلاب</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Tajawal) for Arabic text -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Chart.js for charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS (xlsx) for reading Excel files -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- jsPDF and html2canvas for PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background-color: #0a0a0a;
+            color: #e2e8f0;
+            overflow-x: hidden;
+        }
+
+        .stars-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            overflow: hidden;
+        }
+
+        .star {
+            position: absolute;
+            background-color: white;
+            border-radius: 50%;
+            animation: twinkle linear infinite;
+        }
+
+        @keyframes twinkle {
+          0%, 100% { opacity: 0.2; transform: scale(0.8); }
+          50% { opacity: 1; transform: scale(1.1); }
+        }
+        
+        .neon-title {
+            font-weight: 700;
+            color: #fff;
+            text-shadow:
+                0 0 7px #fff,
+                0 0 10px #fff,
+                0 0 21px #fff,
+                0 0 42px #14b8a6,
+                0 0 82px #14b8a6,
+                0 0 92px #14b8a6,
+                0 0 102px #14b8a6,
+                0 0 151px #14b8a6;
+        }
+
+        .card {
+            background-color: rgba(30, 41, 59, 0.5);
+            border-radius: 0.75rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        
+        .input-dark {
+            background-color: #1e293b;
+            color: #e2e8f0;
+            border-color: #475569;
+        }
+        .input-dark:focus {
+             outline: none;
+             border-color: #14b8a6;
+             box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.5);
+        }
+        
+        .stat-card {
+            text-align: center;
+            padding: 1rem;
+            background-color: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 0.5rem;
+        }
+
+        .stat-card-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .stat-card-label {
+            font-size: 0.875rem;
+            color: #94a3b8;
+        }
+        
+        .prose {
+            color: #cbd5e1;
+        }
+
+        /* Styles for PDF Light Theme */
+        .pdf-light-theme {
+            background-color: #ffffff !important;
+        }
+        .pdf-light-theme .card, .pdf-light-theme .stat-card {
+            background-color: #f9fafb !important;
+            border: 1px solid #e5e7eb !important;
+            backdrop-filter: none !important;
+        }
+        .pdf-light-theme h1, .pdf-light-theme h2, .pdf-light-theme h3, .pdf-light-theme strong, .pdf-light-theme .stat-card-value, .pdf-light-theme .text-white {
+            color: #111827 !important;
+        }
+        .pdf-light-theme p, .pdf-light-theme span, .pdf-light-theme .stat-card-label, .pdf-light-theme .prose, .pdf-light-theme div, .pdf-light-theme li {
+            color: #374151 !important;
+        }
+        .pdf-light-theme .text-slate-300, .pdf-light-theme .text-slate-400 {
+            color: #4b5563 !important;
+        }
+        .pdf-light-theme table {
+            color: #374151 !important;
+        }
+        .pdf-light-theme thead {
+            background-color: #f3f4f6 !important;
+            color: #1f2937 !important;
+        }
+         .pdf-light-theme tbody tr {
+            border-color: #e5e7eb !important;
+        }
+        .pdf-light-theme .bg-slate-800 {
+            background-color: #f3f4f6 !important;
+        }
+        .pdf-light-theme .stat-card-value {
+            color: #1f2937 !important;
+        }
+    </style>
+</head>
+
+<body class="text-slate-200">
+    <div id="stars-container" class="stars-container"></div>
+    <div class="container mx-auto p-4 md:p-8">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl neon-title">أداة تحليل نتائج الاختبارات</h1>
+            <p class="text-slate-400 mt-4">أداة شاملة للمعلمين لتحليل أداء الطلاب وتقديم رؤى قيمة</p>
+        </header>
+
+        <!-- Input Section -->
+        <div id="input-section" class="card no-print">
+            <h2 class="text-xl font-bold mb-4 border-b pb-2 border-slate-600 text-white">1. معلومات الاختبار الأساسية</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <input id="schoolName" type="text" placeholder="اسم المدرسة" class="p-2 border rounded-md input-dark">
+                <input id="teacherName" type="text" placeholder="اسم المعلم" class="p-2 border rounded-md input-dark">
+                <input id="subjectName" type="text" placeholder="اسم المادة" class="p-2 border rounded-md input-dark">
+            </div>
+            <div class="mt-4">
+                 <label for="totalScore" class="block mb-2 font-medium text-slate-300">المجموع الكلي لدرجات الاختبار:</label>
+                 <select id="totalScore" class="w-full md:w-1/3 p-2 border rounded-md input-dark">
+                    <option value="100">100</option>
+                    <option value="50">50</option>
+                    <option value="40">40</option>
+                    <option value="30">30</option>
+                    <option value="20">20</option>
+                    <option value="15">15</option>
+                    <option value="10">10</option>
+                    <option value="5">5</option>
+                </select>
+            </div>
+
+            <h2 class="text-xl font-bold mb-4 mt-6 border-b pb-2 border-slate-600 text-white">2. إدخال درجات الطلاب</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <h3 class="font-semibold mb-2 text-slate-200">الخيار أ: إدخال يدوي</h3>
+                    <textarea id="gradesInput" rows="10" placeholder="أدخل الدرجات هنا، كل درجة في سطر جديد أو افصل بينها بفاصلة (,)" class="w-full p-2 border rounded-md input-dark"></textarea>
+                </div>
+                 <div>
+                    <h3 class="font-semibold mb-2 text-slate-200">الخيار ب: رفع ملف Excel</h3>
+                    <p class="text-sm text-slate-400 mb-2">يجب أن يكون الملف مكوناً من عمودين: اسم الطالب (العمود A)، والدرجة (العمود B).</p>
+                    <input type="file" id="excelFile" accept=".xlsx, .xls" class="block w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-teal-900 file:text-teal-300 hover:file:bg-teal-800 cursor-pointer">
+                    <p id="fileName" class="text-sm text-green-400 mt-2"></p>
+                </div>
+            </div>
+
+            <div class="text-center mt-6">
+                 <button id="analyzeBtn" class="bg-teal-600 text-white font-bold py-2 px-8 rounded-full hover:bg-teal-700 transition-all duration-300 text-lg shadow-lg shadow-teal-500/20 hover:shadow-teal-500/40">
+                    بدء التحليل
+                </button>
+                <p id="errorMessage" class="text-red-400 mt-2 h-4"></p>
+            </div>
+        </div>
+
+        <!-- Results Section (Initially hidden) -->
+        <div id="results-section" class="hidden">
+            <div class="flex justify-between items-center mb-4 no-print">
+                <h2 class="text-2xl font-bold text-teal-400">نتائج التحليل</h2>
+                 <div>
+                    <button id="pdfBtn" class="bg-blue-700 text-white py-2 px-4 rounded-md hover:bg-blue-800 transition-colors">تنزيل PDF</button>
+                </div>
+            </div>
+
+            <div id="print-area" class="p-4 rounded-lg">
+                <!-- Report Header -->
+                <div class="card p-4 mb-4">
+                    <h3 class="text-center text-2xl font-bold mb-4 text-white">تقرير تحليل نتائج الاختبار</h3>
+                    <div class="flex justify-around text-center text-slate-300">
+                        <p><strong>المدرسة:</strong> <span id="reportSchoolName"></span></p>
+                        <p><strong>المعلم:</strong> <span id="reportTeacherName"></span></p>
+                        <p><strong>المادة:</strong> <span id="reportSubjectName"></span></p>
+                        <p><strong>الدرجة الكلية:</strong> <span id="reportTotalScore"></span></p>
+                    </div>
+                </div>
+
+                <!-- Main Stats -->
+                 <div class="card">
+                     <h3 class="text-xl font-bold mb-4 text-white">نظرة عامة إحصائية</h3>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div class="stat-card"><div id="highestScore" class="stat-card-value text-green-400">0</div><div class="stat-card-label">أعلى درجة</div></div>
+                        <div class="stat-card"><div id="lowestScore" class="stat-card-value text-red-400">0</div><div class="stat-card-label">أقل درجة</div></div>
+                        <div class="stat-card"><div id="averageScore" class="stat-card-value text-blue-400">0</div><div class="stat-card-label">متوسط الدرجات</div></div>
+                        <div class="stat-card"><div id="studentCount" class="stat-card-value text-yellow-400">0</div><div class="stat-card-label">عدد الطلاب</div></div>
+                    </div>
+                </div>
+                
+                <!-- Advanced Analysis & Categories -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="card">
+                        <h3 class="text-xl font-bold mb-4 text-white">التحليل المتقدم</h3>
+                        <div class="space-y-3">
+                            <div class="flex justify-between p-2 rounded-md bg-slate-800"><span>معامل الصعوبة:</span><strong id="difficultyIndex" class="text-lg text-teal-300">0</strong></div>
+                            <div class="flex justify-between p-2 rounded-md bg-slate-800"><span>معامل التمييز:</span><strong id="discriminationIndex" class="text-lg text-teal-300">0</strong></div>
+                        </div>
+                         <p class="text-xs text-slate-500 mt-4">* معامل الصعوبة: قيمة بين (0-1)، كلما اقتربت من 1 كانت الفقرات أسهل. المثالي (0.5).<br>* معامل التمييز: قدرة الاختبار على التمييز بين الطلاب المتفوقين والضعاف. جيد إذا كان أعلى من 0.3.</p>
+                    </div>
+                    
+                    <div class="card">
+                         <h3 class="text-xl font-bold mb-4 text-white">تصنيف الطلاب حسب الأداء</h3>
+                         <div id="categories" class="space-y-2"></div>
+                    </div>
+                </div>
+                
+                <!-- Chart -->
+                <div class="card">
+                    <h3 class="text-xl font-bold mb-4 text-white">الرسم البياني لتوزيع الطلاب</h3>
+                    <div id="chart-container" class="relative h-96">
+                        <canvas id="gradesChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Student Details Table -->
+                <div class="card">
+                    <h3 class="text-xl font-bold mb-4 text-white">تفاصيل درجات الطلاب</h3>
+                    <div class="max-h-96 overflow-y-auto border border-slate-700 rounded-lg">
+                        <table class="w-full text-sm text-left text-slate-400">
+                            <thead class="text-xs text-slate-300 uppercase bg-slate-800 sticky top-0">
+                                <tr>
+                                    <th scope="col" class="px-6 py-3">اسم الطالب</th>
+                                    <th scope="col" class="px-6 py-3">الدرجة</th>
+                                    <th scope="col" class="px-6 py-3">الفئة</th>
+                                </tr>
+                            </thead>
+                            <tbody id="studentDetailsTableBody">
+                                <!-- Rows will be inserted here by JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Recommendations -->
+                <div class="card">
+                    <h3 class="text-xl font-bold mb-4 text-white">اقتراحات وتوصيات</h3>
+                    <div id="recommendations" class="prose max-w-none"></div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Footer -->
+        <footer class="text-center mt-12 py-4 border-t border-slate-800">
+            <p class="text-slate-400">جميع الحقوق محفوظة للأستاذ فاضل المبارك &copy; 2024</p>
+            <div class="mt-2">
+                <a href="https://x.com/Fnar9595" target="_blank" rel="noopener noreferrer" class="inline-block text-slate-500 hover:text-white transition-colors" style="text-shadow: 0 0 8px #fff;">
+                    <svg class="w-8 h-8" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+                </a>
+            </div>
+        </footer>
+    </div>
+    
+    <!-- PDF Theme Choice Modal -->
+    <div id="pdfModal" class="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center hidden no-print z-50">
+        <div class="card p-6 text-center">
+            <h3 class="text-xl font-bold text-white mb-4">اختر مظهر التقرير</h3>
+            <p class="text-slate-400 mb-6">هل تريد تنزيل التقرير بالخلفية العادية (للطباعة) أم بالخلفية السوداء؟</p>
+            <div class="flex justify-center gap-4">
+                <button id="downloadLightPdfBtn" class="bg-gray-200 text-gray-800 font-bold py-2 px-6 rounded-md hover:bg-gray-300 transition-colors">خلفية عادية</button>
+                <button id="downloadDarkPdfBtn" class="bg-teal-600 text-white font-bold py-2 px-6 rounded-md hover:bg-teal-700 transition-colors">خلفية سوداء</button>
+            </div>
+            <button id="closeModalBtn" class="absolute top-3 right-3 text-slate-400 hover:text-white">&times;</button>
+        </div>
+    </div>
+
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const starsContainer = document.getElementById('stars-container');
+            const numStars = 200;
+            for (let i = 0; i < numStars; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                const size = Math.random() * 2 + 1;
+                star.style.width = `${size}px`;
+                star.style.height = `${size}px`;
+                star.style.top = `${Math.random() * 100}%`;
+                star.style.left = `${Math.random() * 100}%`;
+                const duration = Math.random() * 3 + 2;
+                const delay = Math.random() * 3;
+                star.style.animationDuration = `${duration}s`;
+                star.style.animationDelay = `${delay}s`;
+                starsContainer.appendChild(star);
+            }
+        });
+
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const resultsSection = document.getElementById('results-section');
+        const gradesInput = document.getElementById('gradesInput');
+        const excelFileInput = document.getElementById('excelFile');
+        const fileNameDisplay = document.getElementById('fileName');
+        const errorMessage = document.getElementById('errorMessage');
+        
+        const pdfBtn = document.getElementById('pdfBtn');
+        const pdfModal = document.getElementById('pdfModal');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const downloadDarkPdfBtn = document.getElementById('downloadDarkPdfBtn');
+        const downloadLightPdfBtn = document.getElementById('downloadLightPdfBtn');
+        
+        let chartInstance = null;
+        let excelData = []; 
+        
+        excelFileInput.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (!file) {
+                gradesInput.disabled = false;
+                excelData = [];
+                fileNameDisplay.textContent = '';
+                return;
+            }
+
+            fileNameDisplay.textContent = `الملف المحدد: ${file.name}`;
+            gradesInput.value = ''; 
+            gradesInput.disabled = true; 
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+                    
+                    excelData = jsonData
+                        .map(row => ({ name: row[0], grade: parseFloat(row[1]) }))
+                        .filter(s => s.name && typeof s.name === 'string' && !isNaN(s.grade));
+                    
+                    if (excelData.length === 0) {
+                        errorMessage.textContent = 'لم يتم العثور على بيانات صالحة في الملف. تأكد من أن العمود A يحتوي على الأسماء والعمود B على الدرجات.';
+                        excelFileInput.value = '';
+                        gradesInput.disabled = false;
+                        fileNameDisplay.textContent = '';
+                        return;
+                    }
+
+                    gradesInput.value = excelData.map(s => s.grade).join('\n');
+                } catch (error) {
+                    errorMessage.textContent = 'حدث خطأ أثناء قراءة الملف. يرجى التأكد من أنه ملف Excel صالح.';
+                    excelFileInput.value = '';
+                    gradesInput.disabled = false;
+                    fileNameDisplay.textContent = '';
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        });
+        
+        analyzeBtn.addEventListener('click', analyzeGrades);
+        pdfBtn.addEventListener('click', () => pdfModal.classList.remove('hidden'));
+        closeModalBtn.addEventListener('click', () => pdfModal.classList.add('hidden'));
+        downloadDarkPdfBtn.addEventListener('click', () => {
+            generatePDF('dark');
+            pdfModal.classList.add('hidden');
+        });
+        downloadLightPdfBtn.addEventListener('click', () => {
+             generatePDF('light');
+             pdfModal.classList.add('hidden');
+        });
+
+        function analyzeGrades() {
+            errorMessage.textContent = ''; 
+            const totalScore = parseFloat(document.getElementById('totalScore').value);
+            
+            let studentList = [];
+
+            if (excelData.length > 0 && excelFileInput.files.length > 0) {
+                studentList = excelData;
+            } else {
+                gradesInput.disabled = false; 
+                const rawGrades = gradesInput.value.split(/[\n,]/).map(s => s.trim()).filter(s => s !== '');
+                if (rawGrades.length === 0) {
+                     errorMessage.textContent = 'الرجاء إدخال الدرجات يدوياً أو رفع ملف Excel.';
+                     return;
+                }
+                studentList = rawGrades.map((g, index) => ({
+                    name: `طالب ${index + 1}`,
+                    grade: parseFloat(g)
+                }));
+            }
+
+            const validStudents = studentList.filter(s => !isNaN(s.grade) && s.grade >= 0 && s.grade <= totalScore);
+            
+            if (validStudents.length === 0) {
+                errorMessage.textContent = 'الرجاء إدخال درجات صالحة، والتأكد من أنها لا تتجاوز الدرجة الكلية المحددة.';
+                excelData = []; 
+                excelFileInput.value = ''; 
+                gradesInput.disabled = false;
+                fileNameDisplay.textContent = '';
+                return;
+            }
+
+            const grades = validStudents.map(s => s.grade);
+
+            const studentCount = grades.length;
+            const highestScore = Math.max(...grades);
+            const lowestScore = Math.min(...grades);
+            const sumScores = grades.reduce((acc, g) => acc + g, 0);
+            const averageScore = sumScores / studentCount;
+
+            const categories = {
+                'ممتاز (90%+)': 0,
+                'جيد جداً (80-89%)': 0,
+                'جيد (70-79%)': 0,
+                'مقبول (60-69%)': 0,
+                'ضعيف (أقل من 60%)': 0,
+            };
+
+            grades.forEach(grade => {
+                const percentage = (grade / totalScore) * 100;
+                if (percentage >= 90) categories['ممتاز (90%+)']++;
+                else if (percentage >= 80) categories['جيد جداً (80-89%)']++;
+                else if (percentage >= 70) categories['جيد (70-79%)']++;
+                else if (percentage >= 60) categories['مقبول (60-69%)']++;
+                else categories['ضعيف (أقل من 60%)']++;
+            });
+
+            const difficultyIndex = averageScore / totalScore;
+
+            const sortedStudents = [...validStudents].sort((a, b) => a.grade - b.grade);
+            const groupSize = Math.max(1, Math.floor(studentCount * 0.27));
+            let discriminationIndex = 0;
+            if (studentCount >= 5) {
+                const lowerGroup = sortedStudents.slice(0, groupSize);
+                const upperGroup = sortedStudents.slice(studentCount - groupSize);
+                const avgLower = lowerGroup.reduce((a, b) => a + b.grade, 0) / lowerGroup.length;
+                const avgUpper = upperGroup.reduce((a, b) => a + b.grade, 0) / upperGroup.length;
+                discriminationIndex = (avgUpper - avgLower) / totalScore;
+            }
+            
+            resultsSection.classList.remove('hidden');
+            updateUI(studentCount, highestScore, lowestScore, averageScore, categories, difficultyIndex, discriminationIndex, totalScore, validStudents);
+            window.scrollTo({ top: resultsSection.offsetTop, behavior: 'smooth' });
+        }
+
+        function updateUI(count, highest, lowest, average, categoriesData, diffIndex, discIndex, totalScore, students) {
+            document.getElementById('reportSchoolName').textContent = document.getElementById('schoolName').value || 'غير محدد';
+            document.getElementById('reportTeacherName').textContent = document.getElementById('teacherName').value || 'غير محدد';
+            document.getElementById('reportSubjectName').textContent = document.getElementById('subjectName').value || 'غير محدد';
+            document.getElementById('reportTotalScore').textContent = totalScore;
+            
+            document.getElementById('studentCount').textContent = count;
+            document.getElementById('highestScore').textContent = highest.toFixed(2);
+            document.getElementById('lowestScore').textContent = lowest.toFixed(2);
+            document.getElementById('averageScore').textContent = average.toFixed(2);
+
+            document.getElementById('difficultyIndex').textContent = diffIndex.toFixed(2);
+            document.getElementById('discriminationIndex').textContent = discIndex.toFixed(2);
+
+            const categoriesContainer = document.getElementById('categories');
+            categoriesContainer.innerHTML = '';
+            for (const [category, num] of Object.entries(categoriesData)) {
+                const percentage = count > 0 ? ((num / count) * 100).toFixed(1) : 0;
+                const categoryDiv = document.createElement('div');
+                categoryDiv.className = 'flex justify-between items-center text-slate-300';
+                categoryDiv.innerHTML = `
+                    <span>${category}</span>
+                    <div class="flex items-center">
+                        <span class="font-bold mr-2 text-sm">${num} طالب (${percentage}%)</span>
+                        <div class="w-24 bg-slate-700 rounded-full h-2.5">
+                            <div class="bg-teal-500 h-2.5 rounded-full" style="width: ${percentage}%"></div>
+                        </div>
+                    </div>
+                `;
+                categoriesContainer.appendChild(categoryDiv);
+            }
+
+            generateRecommendations(average, totalScore, categoriesData, count, diffIndex, discIndex);
+            populateStudentTable(students, totalScore);
+            updateChart(categoriesData);
+        }
+
+        function getCategoryForGrade(grade, totalScore) {
+            const percentage = (grade / totalScore) * 100;
+            if (percentage >= 90) return 'ممتاز';
+            if (percentage >= 80) return 'جيد جداً';
+            if (percentage >= 70) return 'جيد';
+            if (percentage >= 60) return 'مقبول';
+            return 'ضعيف';
+        }
+
+        function populateStudentTable(students, totalScore) {
+            const tableBody = document.getElementById('studentDetailsTableBody');
+            tableBody.innerHTML = '';
+            students.forEach(student => {
+                const category = getCategoryForGrade(student.grade, totalScore);
+                const row = `
+                    <tr class="border-b border-slate-700 hover:bg-slate-800">
+                        <th scope="row" class="px-6 py-4 font-medium text-slate-100 whitespace-nowrap">${student.name}</th>
+                        <td class="px-6 py-4">${student.grade}</td>
+                        <td class="px-6 py-4">${category}</td>
+                    </tr>
+                `;
+                tableBody.innerHTML += row;
+            });
+        }
+        
+        function updateChart(categoriesData) {
+            const ctx = document.getElementById('gradesChart').getContext('2d');
+            const labels = Object.keys(categoriesData);
+            const data = Object.values(categoriesData);
+            
+            Chart.defaults.color = 'rgba(255, 255, 255, 0.7)';
+            Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.2)';
+
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'عدد الطلاب',
+                        data: data,
+                        backgroundColor: [
+                            'rgba(20, 184, 166, 0.6)', 'rgba(16, 185, 129, 0.6)', 
+                            'rgba(13, 148, 136, 0.6)', 'rgba(245, 158, 11, 0.6)', 
+                            'rgba(239, 68, 68, 0.6)'
+                        ],
+                        borderColor: [
+                            'rgba(20, 184, 166, 1)', 'rgba(16, 185, 129, 1)', 
+                            'rgba(13, 148, 136, 1)', 'rgba(245, 158, 11, 1)', 
+                            'rgba(239, 68, 68, 1)'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: {
+                        duration: 0 
+                    },
+                    scales: {
+                        y: { 
+                            beginAtZero: true, 
+                            ticks: { 
+                                stepSize: 1,
+                                color: '#94a3b8'
+                             },
+                             grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                             }
+                        },
+                        x: {
+                             ticks: { 
+                                color: '#94a3b8'
+                             },
+                             grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                             }
+                        }
+                    },
+                    plugins: { 
+                        legend: { display: false } 
+                    }
+                }
+            });
+        }
+        
+        function generateRecommendations(average, totalScore, categoriesData, count, diffIndex, discIndex) {
+            const recommendationsContainer = document.getElementById('recommendations');
+            recommendationsContainer.innerHTML = '';
+            if (count === 0) return;
+
+            const avgPercentage = (average / totalScore) * 100;
+            const weakPercentage = ((categoriesData['ضعيف (أقل من 60%)'] / count) * 100);
+
+            let html = '<ul class="list-disc pl-5 space-y-2 text-slate-300">';
+
+            if (avgPercentage >= 85) html += '<li><strong>الأداء العام ممتاز:</strong> استمروا في تشجيع الطلاب المتميزين وتوفير تحديات إضافية لهم للحفاظ على تفوقهم.</li>';
+            else if (avgPercentage >= 70) html += '<li><strong>الأداء العام جيد:</strong> هناك أساس قوي يمكن البناء عليه. ركز على تعزيز المفاهيم التي أظهرت فيها الدرجات المتوسطة ضعفاً نسبياً.</li>';
+            else html += '<li><strong>الأداء العام يحتاج إلى تحسين:</strong> المتوسط العام منخفض، مما يستدعي مراجعة شاملة لطرق التدريس والمحتوى المقدم.</li>';
+
+            if (weakPercentage > 25) html += `<li><strong>نسبة الطلاب الضعاف مرتفعة (${weakPercentage.toFixed(1)}%):</strong> يُنصح بتطبيق خطط علاجية فردية وجماعية لهذه الفئة، مثل الحصص الإضافية، والواجبات المخصصة، واستخدام أساليب تعلم متنوعة.</li>`;
+            else if (weakPercentage > 10) html += '<li><strong>متابعة الطلاب الضعاف:</strong> هناك نسبة من الطلاب تحتاج إلى دعم إضافي. يمكن عقد لقاءات فردية لفهم الصعوبات التي يواجهونها.</li>';
+            
+            if (diffIndex > 0.8) html += '<li><strong>معامل الصعوبة مرتفع (الاختبار سهل):</strong> قد لا يقيس الاختبار المستويات العليا من الفهم. يُنصح بإضافة أسئلة أكثر تحدياً في الاختبارات القادمة لتمييز الطلاب المتفوقين.</li>';
+            else if (diffIndex < 0.4) html += '<li><strong>معامل الصعوبة منخفض (الاختبار صعب):</strong> قد يكون الاختبار فوق مستوى الطلاب أو أن هناك مفاهيم أساسية لم يتم استيعابها جيداً. يُنصح بمراجعة هذه المفاهيم وتبسيط الأسئلة.</li>';
+
+            if (discIndex < 0.2 && count >= 5) html += '<li><strong>معامل التمييز منخفض:</strong> الاختبار لا يميز بشكل فعال بين مستويات الطلاب المختلفة. يُنصح بمراجعة صياغة الأسئلة والتأكد من وضوحها وقدرتها على قياس الفهم العميق.</li>';
+            
+            html += '</ul>';
+            recommendationsContainer.innerHTML = html;
+        }
+
+        async function generatePDF(theme = 'dark') {
+            const { jsPDF } = window.jspdf;
+            const content = document.getElementById('print-area');
+            const reportTitle = `تقرير-${document.getElementById('reportSchoolName').textContent.trim() || 'نتائج'}`;
+            
+            const pdfBtnOriginalText = pdfBtn.innerHTML;
+            pdfBtn.innerHTML = 'جاري التحضير...';
+            pdfBtn.disabled = true;
+            errorMessage.textContent = '';
+            
+            if (theme === 'light') {
+                content.classList.add('pdf-light-theme');
+            }
+
+            const chartCanvas = document.getElementById('gradesChart');
+            const chartContainer = document.getElementById('chart-container');
+            const chartImage = chartInstance.toBase64Image('image/png', 1.0);
+            
+            const img = document.createElement('img');
+            img.src = chartImage;
+            img.style.width = `${chartCanvas.clientWidth}px`;
+            img.style.height = `${chartCanvas.clientHeight}px`;
+
+            chartCanvas.style.display = 'none';
+            chartContainer.appendChild(img);
+            
+            await new Promise(resolve => setTimeout(resolve, 100));
+
+            try {
+                const canvas = await html2canvas(content, {
+                    scale: 2,
+                    useCORS: true,
+                    logging: false,
+                    backgroundColor: theme === 'light' ? '#ffffff' : '#0a0a0a'
+                });
+
+                const imgData = canvas.toDataURL('image/png');
+                const pdf = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'mm',
+                    format: 'a4'
+                });
+
+                const imgProps = pdf.getImageProperties(imgData);
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = pdf.internal.pageSize.getHeight();
+                const margin = 10;
+
+                const contentWidth = pdfWidth - margin * 2;
+                const contentHeight = (imgProps.height * contentWidth) / imgProps.width;
+
+                let heightLeft = contentHeight;
+                let position = 0;
+
+                pdf.addImage(imgData, 'PNG', margin, position + margin, contentWidth, contentHeight);
+                heightLeft -= (pdfHeight - margin * 2);
+
+                while (heightLeft > 0) {
+                    position -= (pdfHeight - margin * 2);
+                    pdf.addPage();
+                    pdf.addImage(imgData, 'PNG', margin, position + margin, contentWidth, contentHeight);
+                    heightLeft -= (pdfHeight - margin * 2);
+                }
+
+                pdf.save(`${reportTitle}.pdf`);
+
+            } catch (err) {
+                console.error("PDF generation failed:", err);
+                errorMessage.textContent = "عذراً، فشلت عملية إنشاء ملف PDF. يرجى المحاولة مرة أخرى.";
+            } finally {
+                if (theme === 'light') {
+                    content.classList.remove('pdf-light-theme');
+                }
+                chartContainer.removeChild(img);
+                chartCanvas.style.display = 'block';
+                pdfBtn.innerHTML = pdfBtnOriginalText;
+                pdfBtn.disabled = false;
+            }
+        }
+    </script>
+
+</body>
+</html>
+
